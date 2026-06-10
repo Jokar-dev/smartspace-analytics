@@ -1,0 +1,52 @@
+# Version control
+.git
+.gitignore
+.gitkeep
+
+# Python cache
+__pycache__
+*.py[cod]
+*.pyo
+.pytest_cache
+htmlcov
+.coverage
+coverage.xml
+
+# Virtual environments
+.venv
+venv
+env
+.env
+
+# Development databases
+*.db
+*.sqlite
+*.sqlite3
+
+# ML artifacts (mounted as volumes in production)
+ml_pipeline/weights/*.pkl
+ml_pipeline/datasets/*.parquet
+ml_pipeline/experiments/*.json
+
+# Documentation source
+docs/
+
+# CI
+.github/
+
+# Editor files
+.vscode
+.idea
+*.swp
+*.swo
+.DS_Store
+
+# Test files (not needed in production image)
+backend/tests/
+
+# Local environment overrides
+.env.local
+.env.*.local
+
+# README
+README.md

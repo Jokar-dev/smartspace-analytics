@@ -1,0 +1,42 @@
+# ============================================================
+# Dockerfile.frontend — SmartSpace Analytics Platform
+# Streamlit dashboard — compatible with Docker 20+ (no BuildKit)
+# ============================================================
+
+FROM python:3.11-slim
+
+LABEL org.opencontainers.image.title="SmartSpace Frontend"
+LABEL org.opencontainers.image.version="2.0.0"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --gid 1001 appgroup && \
+    useradd --uid 1001 --gid appgroup --no-create-home appuser
+
+WORKDIR /app
+
+COPY requirements-frontend.txt /tmp/requirements-frontend.txt
+RUN pip install --upgrade pip && \
+    pip install --no-cache-dir -r /tmp/requirements-frontend.txt
+
+COPY frontend/ ./frontend/
+
+RUN mkdir -p /home/appuser/.streamlit && \
+    printf '[server]\nheadless = true\nenableCORS = false\nenableXsrfProtection = false\nport = 8501\naddress = "0.0.0.0"\n\n[browser]\ngatherUsageStats = false\n\n[theme]\nbase = "light"\nbackgroundColor = "#F7F5F1"\nsecondaryBackgroundColor = "#FFFFFF"\nprimaryColor = "#355E3B"\ntextColor = "#1A1A1A"\nfont = "sans serif"\n' \
+    > /home/appuser/.streamlit/config.toml && \
+    chown -R appuser:appgroup /app /home/appuser/.streamlit
+
+USER appuser
+
+EXPOSE 8501
+
+HEALTHCHECK --interval=20s --timeout=5s --start-period=30s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"
+
+CMD ["streamlit", "run", "frontend/app.py", \
+     "--server.port=8501", \
+     "--server.address=0.0.0.0", \
+     "--server.headless=true", \
+     "--browser.gatherUsageStats=false"]

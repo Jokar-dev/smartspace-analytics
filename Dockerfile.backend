@@ -1,0 +1,72 @@
+# ╔══════════════════════════════════════════════════════════════════════════╗
+# ║  Dockerfile.backend — SmartSpace Analytics Platform                     ║
+# ║  Multi-stage build: Python 3.11-slim FastAPI service                    ║
+# ╚══════════════════════════════════════════════════════════════════════════╝
+
+# ── Stage 1: dependency compilation ──────────────────────────────────────────
+FROM python:3.11-slim AS builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    libglib2.0-0 \
+    libsm6 \
+    libxrender1 \
+    libxext6 \
+    libgl1-mesa-glx \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --upgrade pip && \
+    pip install --no-cache-dir -r /tmp/requirements.txt
+
+# ── Stage 2: lean runtime ────────────────────────────────────────────────────
+FROM python:3.11-slim AS runtime
+
+LABEL org.opencontainers.image.title="SmartSpace Backend"
+LABEL org.opencontainers.image.version="2.0.0"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    libglib2.0-0 \
+    libsm6 \
+    libxrender1 \
+    libxext6 \
+    libgl1-mesa-glx \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+RUN groupadd --gid 1001 appgroup && \
+    useradd --uid 1001 --gid appgroup --no-create-home appuser
+
+WORKDIR /app
+
+COPY backend/      ./backend/
+COPY scripts/      ./scripts/
+COPY ml_pipeline/  ./ml_pipeline/
+COPY alembic.ini   ./alembic.ini
+COPY alembic/      ./alembic/
+
+RUN mkdir -p ml_pipeline/weights ml_pipeline/datasets ml_pipeline/experiments && \
+    chown -R appuser:appgroup /app
+
+USER appuser
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=20s --timeout=5s --start-period=30s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"
+
+CMD ["uvicorn", "backend.main:app", \
+     "--host", "0.0.0.0", \
+     "--port", "8000", \
+     "--workers", "2", \
+     "--loop", "uvloop", \
+     "--log-level", "info"]
